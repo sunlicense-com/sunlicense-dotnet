@@ -34,7 +34,7 @@ namespace SunLicense
     public sealed class SunLicenseClient : IDisposable
     {
         /// <summary>The version of this client.</summary>
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.0";
 
         private readonly string _baseUrl;
         private readonly string _token;
@@ -42,6 +42,7 @@ namespace SunLicense
         private readonly bool _ownsHttpClient;
         private bool _disposed;
         private volatile SunLicenseProtection _protection;
+        private volatile string _productId;
 
         /// <summary>
         /// Creates a client for the given SunLicense instance.
@@ -85,6 +86,18 @@ namespace SunLicense
         }
 
         /// <summary>
+        /// Your product's id (Product → Settings), e.g. <c>new SunLicenseClient(url, apiKey) { ProductId = "6f1c…" }</c>.
+        /// Sent with every <see cref="ValidateAsync"/>, so a license of another of your products is refused
+        /// (NOT_FOUND), and passed on to <see cref="Protection"/>. Set it whenever you sell more than one product.
+        /// </summary>
+        /// <exception cref="ArgumentException">When it isn't a UUID.</exception>
+        public string ProductId
+        {
+            get => _productId;
+            set => _productId = SunLicenseProtection.ProductIdOption(value);
+        }
+
+        /// <summary>
         /// Validates a licence key.
         /// </summary>
         /// <param name="licenseKey">The licence key to check.</param>
@@ -110,6 +123,12 @@ namespace SunLicense
                 {
                     payload[pair.Key] = pair.Value;
                 }
+            }
+
+            var productId = _productId;
+            if (productId != null && !payload.ContainsKey("productId"))
+            {
+                payload["productId"] = productId;
             }
 
             // With Protection(...): send its integrity result, then let it keep (valid + unlock) or forget
@@ -191,13 +210,14 @@ namespace SunLicense
         /// key (see <see cref="SunLicenseProtection"/>). Every later <see cref="ValidateAsync"/> sends its integrity
         /// result and keeps or forgets the unlock.
         /// </summary>
-        /// <param name="options">License key, machine id, product and owner names, terms link, product code, cache folder.</param>
+        /// <param name="options">License key, machine id, product id (default: the client's), product and owner names, terms link, product code, cache folder.</param>
         /// <returns>The protection helper.</returns>
         public SunLicenseProtection Protection(SunLicenseProtectionOptions options = null)
         {
             var o = (options ?? new SunLicenseProtectionOptions()).Copy();
             o.BaseUrl = o.BaseUrl ?? _baseUrl;
             o.ApiKey = o.ApiKey ?? _token;
+            o.ProductId = o.ProductId ?? _productId;
             _protection = new SunLicenseProtection(o);
             return _protection;
         }
