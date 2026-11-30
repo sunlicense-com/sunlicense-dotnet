@@ -23,7 +23,10 @@ using SunLicense;
 
 using var client = new SunLicenseClient(
     "https://your-instance.example.com",
-    token: Environment.GetEnvironmentVariable("SUNLICENSE_TOKEN")); // optional
+    token: Environment.GetEnvironmentVariable("SUNLICENSE_TOKEN")) // optional
+{
+    ProductId = "6f1c1f9e-6d53-4a43-9d0e-0d7cbe8a4c11", // your product's id (Product → Settings)
+};
 
 var result = await client.ValidateAsync("LICENCE-KEY-HERE");
 
@@ -36,6 +39,11 @@ else
     Console.WriteLine($"Rejected: {result.StatusCode} {result.Body}");
 }
 ```
+
+`ProductId` is sent with every check, so a license of **another of your products** is refused (`NOT_FOUND`,
+"License key not recognised for this product"). Your API key works for every product of your organization, so
+set it whenever you sell more than one product. A value that isn't a UUID throws `ArgumentException`;
+`client.Protection()` takes the client's `ProductId` unless its options set one.
 
 With extra context:
 
@@ -146,6 +154,8 @@ Also available for **Java**, **JavaScript**, **Python**, **PHP** and **Lua**.
 
 ## Changelog
 
+- **0.3.0**: `ProductId` (client property and `SunLicenseProtectionOptions`): sent with every check so a license of
+  another of your products is refused.
 - **0.2.0**: core unlock, tamper reports, the ownership notice and protected files: `client.Protection()`, `SunLicenseProtection`.
 - **0.1.0**: built-in product analytics (opt-out), feature usage and custom charts: `client.Analytics()`, `SunLicenseAnalytics.ForProduct()`.
 

@@ -24,6 +24,7 @@ namespace SunLicense
     /// {
     ///     LicenseKey = key, Fingerprint = machineId,
     ///     Product = "My Script", Owner = "Example Studio", Terms = "https://example.com/terms",
+    ///     ProductId = "6f1c1f9e-…",               // Product → Settings: refuses a license of your other products
     ///     ProductCode = "my-script",              // for protected files
     ///     CacheDirectory = dataFolder,            // where the 7-day unlock cache lives
     /// });
@@ -64,6 +65,7 @@ namespace SunLicense
         private readonly string _baseUrl;
         private readonly string _apiKey;
         private readonly string _productCode;
+        private readonly string _productId;
         private readonly string _productName;
         private readonly string _owner;
         private readonly string _terms;
@@ -89,6 +91,7 @@ namespace SunLicense
             _licenseKey = Trim(o.LicenseKey);
             _fingerprint = Trim(o.Fingerprint);
             _productCode = Trim(o.ProductCode);
+            _productId = ProductIdOption(o.ProductId);
             _productName = Trim(o.Product);
             _owner = Trim(o.Owner);
             _terms = Trim(o.Terms);
@@ -99,6 +102,22 @@ namespace SunLicense
         }
 
         /// <summary>The license key this install checks with.</summary>
+        /// <summary>The product's id sent with every check and required in offline files, or null.</summary>
+        public string ProductId => _productId;
+
+        /// <summary>The product id, trimmed, or null.</summary>
+        /// <exception cref="ArgumentException">When it isn't a UUID (a typo fails at start-up, not on every check).</exception>
+        internal static string ProductIdOption(string value)
+        {
+            var id = Trim(value);
+            if (id != null && !Guid.TryParseExact(id, "D", out _))
+            {
+                throw new ArgumentException("ProductId must be the product's id (a UUID), got \"" + id + "\"", "ProductId");
+            }
+
+            return id;
+        }
+
         public string LicenseKey => _licenseKey;
 
         /// <summary>The machine id this install checks with.</summary>
@@ -341,12 +360,18 @@ namespace SunLicense
         public string IntegrityResult => _integrity;
 
         /// <summary>
-        /// Fields to add to the next license check's JSON body: <c>integrity</c> and, when modified,
-        /// <c>integrityDetail</c>. Empty before any integrity check. Works as <c>ValidateAsync</c>'s context too.
+        /// Fields to add to the next license check's JSON body: <c>productId</c> when set (SunLicense then refuses a
+        /// license of another product), <c>integrity</c> and, when modified, <c>integrityDetail</c>. Works as
+        /// <c>ValidateAsync</c>'s context too.
         /// </summary>
         public IDictionary<string, string> ValidateFields()
         {
             var fields = new Dictionary<string, string>();
+            if (_productId != null)
+            {
+                fields["productId"] = _productId;
+            }
+
             lock (_lock)
             {
                 if (_integrity != null)
@@ -762,6 +787,12 @@ namespace SunLicense
 
         /// <summary>The product's code in SunLicense (protected files).</summary>
         public string ProductCode { get; set; }
+
+        /// <summary>
+        /// The product's id in SunLicense (Product → Settings). Sent with every license check, so SunLicense answers
+        /// NOT_FOUND for a license of another of your products. Set it whenever you sell more than one product.
+        /// </summary>
+        public string ProductId { get; set; }
 
         /// <summary>Product name for the notice.</summary>
         public string Product { get; set; }

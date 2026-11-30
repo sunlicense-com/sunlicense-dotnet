@@ -341,6 +341,34 @@ static class ProtectionTests
             Check(!p.IsUnlocked, "forgotten");
         });
 
+        // D416: a check naming its product refuses another product's license.
+        await Test("ProductId: sent with every check, with and without protection; typos throw", async () =>
+        {
+            const string mine = "6f1c1f9e-6d53-4a43-9d0e-0d7cbe8a4c11";
+            var handler = new Handler();
+            using var http = new HttpClient(handler);
+            using var client = new SunLicenseClient(http, "https://api.example.test", "sk_test") { ProductId = " " + mine + " " };
+            handler.Answers.Enqueue((404, "{\"valid\":false,\"code\":\"NOT_FOUND\",\"detail\":\"License key not recognised for this product\"}"));
+            Check(!(await client.ValidateAsync(Key)).IsValid, "refused");
+            Check(handler.Sent[0]["productId"]?.GetValue<string>() == mine, handler.Sent[0].ToJsonString());
+            var p = client.Protection(new SunLicenseProtectionOptions { CacheDirectory = TempDir(), Machine = () => "host-a" });
+            Check(p.ProductId == mine && p.ValidateFields()["productId"] == mine, "protection takes the client's");
+            handler.Answers.Enqueue((404, "{}"));
+            await client.ValidateAsync(Key, new Dictionary<string, string> { ["fingerprint"] = "machine-1" });
+            Check(handler.Sent[1]["productId"]?.GetValue<string>() == mine, handler.Sent[1].ToJsonString());
+            using var plain = new SunLicenseClient(http, "https://api.example.test", "sk_test");
+            handler.Answers.Enqueue((404, "{}"));
+            await plain.ValidateAsync(Key);
+            Check(handler.Sent[2]["productId"] == null, "not sent when unset");
+            Check(!Make().ValidateFields().ContainsKey("productId"), "no field without it");
+            var threw = false;
+            try { Make(more: o => o.ProductId = "my-script"); } catch (ArgumentException) { threw = true; }
+            Check(threw, "protection: not a UUID");
+            threw = false;
+            try { client.ProductId = "my-script"; } catch (ArgumentException) { threw = true; }
+            Check(threw && client.ProductId == mine, "client: not a UUID");
+        });
+
         return (count, failed);
     }
 
